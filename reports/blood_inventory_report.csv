@@ -1,0 +1,6 @@
+unit_id,donor_id,blood_group,collection_date,expiry_date,status
+U101,D001,A+,2026-11-19,2026-12-31,Available
+U102,D003,O+,2026-12-09,2027-01-20,Available
+U103,D001,A+,2026-11-15,2026-12-27,Available
+U104,D004,B+,2026-11-09,2026-12-21,Expired
+U105,D002,O-,2026-12-04,2027-01-15,Available

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blood Bank & Emergency Allocation Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex">
+
+  <!-- Sidebar -->
+  <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0">
+    <div class="p-5 border-b border-slate-800 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-rose-600 flex items-center justify-center font-bold text-white">BB</div>
+      <div>
+        <h1 class="font-semibold text-sm leading-tight">Blood Bank OS</h1>
+        <p class="text-xs text-slate-400">MySQL + FEFO Engine</p>
+      </div>
+    </div>
+
+    <nav class="p-3 space-y-1 flex-1 text-sm">
+      <button data-tab="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-rose-600 text-white font-medium">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Dashboard
+      </button>
+      <button data-tab="donors" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800">
+        <i data-lucide="users" class="w-4 h-4"></i> Donors
+      </button>
+      <button data-tab="inventory" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800">
+        <i data-lucide="droplets" class="w-4 h-4"></i> Inventory
+      </button>
+      <button data-tab="compatibility" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800">
+        <i data-lucide="shield-check" class="w-4 h-4"></i> Compatibility
+      </button>
+      <button data-tab="requests" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800">
+        <i data-lucide="ambulance" class="w-4 h-4"></i> Requests & FEFO
+      </button>
+      <button data-tab="reports" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Reports & Logs
+      </button>
+    </nav>
+
+    <div class="p-4 border-t border-slate-800">
+      <button onclick="allocateNext()" class="w-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold py-2.5 px-3 rounded-lg flex items-center justify-center gap-2 transition">
+        <i data-lucide="zap" class="w-4 h-4"></i> Allocate Next (FEFO)
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 flex flex-col min-w-0">
+    <header class="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-4">
+      <div>
+        <h2 id="pageTitle" class="text-lg font-semibold text-slate-900">Dashboard & Analytics</h2>
+        <p id="statusBanner" class="text-xs text-slate-500">Connected to live MySQL backend</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="refreshAll()" class="px-3 py-2 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg flex items-center gap-1.5">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+        </button>
+      </div>
+    </header>
+
+    <div id="toast" class="hidden mx-6 mt-4 px-4 py-3 rounded-lg text-sm font-medium border"></div>
+
+    <div class="p-6 space-y-6">
+
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <p class="text-xs text-slate-500 uppercase font-medium">Total Donors</p>
+            <p id="kpiDonors" class="text-3xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <p class="text-xs text-slate-500 uppercase font-medium">Available Units</p>
+            <p id="kpiAvailable" class="text-3xl font-bold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <p class="text-xs text-slate-500 uppercase font-medium">Expired Units</p>
+            <p id="kpiExpired" class="text-3xl font-bold text-rose-600 mt-1">0</p>
+          </div>
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <p class="text-xs text-slate-500 uppercase font-medium">Emergency Processed</p>
+            <p id="kpiEmergency" class="text-3xl font-bold text-amber-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <h3 class="font-semibold text-sm mb-4">Available Units by Blood Group</h3>
+            <canvas id="barChart" height="220"></canvas>
+          </div>
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <h3 class="font-semibold text-sm mb-4">Inventory Status Distribution</h3>
+            <canvas id="pieChart" height="220"></canvas>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <h3 class="font-semibold text-sm text-amber-700 mb-3">Expiring Soon (≤ 7 Days)</h3>
+            <ul id="expiringList" class="space-y-2 text-sm text-slate-700"></ul>
+          </div>
+          <div class="bg-white p-5 rounded-xl border border-slate-200">
+            <h3 class="font-semibold text-sm text-rose-700 mb-3">Low Stock Groups</h3>
+            <ul id="lowStockList" class="space-y-2 text-sm text-slate-700"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DONORS -->
+      <section id="tab-donors" class="tab-panel hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <form id="donorForm" class="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+            <h3 class="font-semibold text-sm">Register New Donor</h3>
+            <input name="full_name" required placeholder="Full Name" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <input name="age" type="number" min="18" max="65" required placeholder="Age (18-65)" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <select name="blood_group" class="w-full border rounded-lg px-3 py-2 text-sm">
+              <option>O-</option><option>O+</option><option>A-</option><option selected>A+</option>
+              <option>B-</option><option>B+</option><option>AB-</option><option>AB+</option>
+            </select>
+            <input name="contact" required placeholder="Contact Number" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium py-2 rounded-lg">Register Donor</button>
+          </form>
+
+          <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-semibold text-sm">Registered Donors</h3>
+              <input id="donorSearch" placeholder="Search name, ID, group..." class="border rounded-lg px-3 py-1.5 text-sm w-60" />
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="border-b text-xs text-slate-500 uppercase">
+                  <tr>
+                    <th class="py-2 pr-3">ID</th><th class="py-2 pr-3">Name</th><th class="py-2 pr-3">Group</th>
+                    <th class="py-2 pr-3">Contact</th><th class="py-2 pr-3">Screening</th><th class="py-2">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="donorsBody" class="divide-y"></tbody>
+              </table>
+            </div>
+            <div id="donorHistoryBox" class="hidden p-3 bg-slate-50 rounded-lg border text-xs space-y-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: INVENTORY -->
+      <section id="tab-inventory" class="tab-panel hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <form id="unitForm" class="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+            <h3 class="font-semibold text-sm">Add Collected Blood Unit</h3>
+            <input name="donor_id" required placeholder="Approved Donor ID (e.g. D001)" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <select name="blood_group" class="w-full border rounded-lg px-3 py-2 text-sm">
+              <option>O-</option><option>O+</option><option>A-</option><option selected>A+</option>
+              <option>B-</option><option>B+</option><option>AB-</option><option>AB+</option>
+            </select>
+            <input name="shelf_life_days" type="number" value="42" min="1" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <input name="staff_name" value="Web Staff" placeholder="Collecting Staff" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <button type="submit" class="w-full bg-rose-600 hover:bg-rose-500 text-white text-sm font-medium py-2 rounded-lg">Add Unit</button>
+          </form>
+
+          <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold text-sm">Blood Units (FEFO Order)</h3>
+              <button onclick="sweepExpired()" class="px-3 py-1.5 text-xs font-medium bg-amber-100 text-amber-800 rounded-lg hover:bg-amber-200">
+                Sweep Expired Units
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="border-b text-xs text-slate-500 uppercase">
+                  <tr>
+                    <th class="py-2 pr-3">Unit ID</th><th class="py-2 pr-3">Donor</th><th class="py-2 pr-3">Group</th>
+                    <th class="py-2 pr-3">Collected</th><th class="py-2 pr-3">Expiry</th><th class="py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="inventoryBody" class="divide-y"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: COMPATIBILITY -->
+      <section id="tab-compatibility" class="tab-panel hidden max-w-2xl space-y-4">
+        <div class="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
+          <h3 class="font-semibold text-sm">Preliminary ABO/Rh RBC Compatibility Checker</h3>
+          <div class="flex gap-3">
+            <select id="compatRecipient" class="border rounded-lg px-3 py-2 text-sm">
+              <option>O-</option><option>O+</option><option>A-</option><option selected>A+</option>
+              <option>B-</option><option>B+</option><option>AB-</option><option>AB+</option>
+            </select>
+            <button onclick="checkCompatibility()" class="px-4 py-2 bg-slate-900 text-white text-sm rounded-lg">Check</button>
+          </div>
+          <div id="compatResult" class="p-4 rounded-lg bg-slate-50 border text-sm"></div>
+          <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded-lg">
+            Educational compatibility filter only. Laboratory crossmatching and authorization by qualified medical professionals are mandatory prior to transfusion.
+          </p>
+        </div>
+      </section>
+
+      <!-- TAB 5: REQUESTS & FEFO -->
+      <section id="tab-requests" class="tab-panel hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <form id="hospitalForm" class="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+            <h3 class="font-semibold text-sm">Register Hospital</h3>
+            <input name="name" required placeholder="Hospital Name" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <input name="contact" required placeholder="Contact" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <input name="address" required placeholder="Address" class="w-full border rounded-lg px-3 py-2 text-sm" />
+            <button type="submit" class="w-full bg-slate-900 text-white text-sm py-2 rounded-lg">Save Hospital</button>
+          </form>
+
+          <form id="requestForm" class="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+            <h3 class="font-semibold text-sm">Create Blood Request</h3>
+            <select id="hospitalSelect" name="hospital_id" class="w-full border rounded-lg px-3 py-2 text-sm"></select>
+            <div class="grid grid-cols-2 gap-3">
+              <select name="blood_group" class="border rounded-lg px-3 py-2 text-sm">
+                <option>O-</option><option>O+</option><option>A-</option><option selected>A+</option>
+                <option>B-</option><option>B+</option><option>AB-</option><option>AB+</option>
+              </select>
+              <input name="units_requested" type="number" min="1" value="2" class="border rounded-lg px-3 py-2 text-sm" />
+            </div>
+            <select name="priority" class="w-full border rounded-lg px-3 py-2 text-sm">
+              <option>Emergency</option>
+              <option>Normal</option>
+            </select>
+            <button type="submit" class="w-full bg-rose-600 text-white text-sm py-2 rounded-lg">Submit Request</button>
+          </form>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-sm">Blood Requests & Priority Queue</h3>
+            <button onclick="allocateNext()" class="px-3 py-1.5 text-xs bg-rose-600 text-white rounded-lg">Allocate Highest Priority</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="border-b text-xs text-slate-500 uppercase">
+                <tr>
+                  <th class="py-2 pr-3">ID</th><th class="py-2 pr-3">Hospital</th><th class="py-2 pr-3">Group</th>
+                  <th class="py-2 pr-3">Units</th><th class="py-2 pr-3">Priority</th><th class="py-2 pr-3">Status</th><th class="py-2">Action</th>
+                </tr>
+              </thead>
+              <tbody id="requestsBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+          <h3 class="font-semibold text-sm">Allocation History</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="border-b text-xs text-slate-500 uppercase">
+                <tr>
+                  <th class="py-2 pr-3">Alloc ID</th><th class="py-2 pr-3">Request</th><th class="py-2 pr-3">Priority</th>
+                  <th class="py-2 pr-3">Req Group</th><th class="py-2 pr-3">Unit</th><th class="py-2">Issued Group</th>
+                </tr>
+              </thead>
+              <tbody id="allocationsBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: REPORTS & LOGS -->
+      <section id="tab-reports" class="tab-panel hidden space-y-6">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 flex flex-wrap gap-3">
+          <a href="/api/reports/export/inventory" class="px-4 py-2 bg-slate-900 text-white text-sm rounded-lg">Download Inventory CSV</a>
+          <a href="/api/reports/export/allocations" class="px-4 py-2 bg-slate-700 text-white text-sm rounded-lg">Download Allocations CSV</a>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl border border-slate-200 space-y-3">
+          <h3 class="font-semibold text-sm">Audit Logs</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="border-b text-xs text-slate-500 uppercase">
+                <tr><th class="py-2 pr-3">Time</th><th class="py-2 pr-3">Action</th><th class="py-2">Description</th></tr>
+              </thead>
+              <tbody id="logsBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    const REQUEST_STATUSES = ["Pending", "Fulfilled", "Partially Fulfilled", "Cancelled"];
+    let allDonors = [];
+    let barChart = null;
+    let pieChart = null;
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `mx-6 mt-4 px-4 py-3 rounded-lg text-sm font-medium border ${
+        isError ? "bg-rose-50 text-rose-800 border-rose-200" : "bg-emerald-50 text-emerald-800 border-emerald-200"
+      }`;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 4000);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+
+    // Navigation
+    const titles = {
+      dashboard: "Dashboard & Analytics",
+      donors: "Donor Management",
+      inventory: "Blood Inventory (FEFO)",
+      compatibility: "Compatibility Checker",
+      requests: "Requests & Priority Allocation",
+      reports: "Reports & Audit Logs",
+    };
+
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".nav-btn").forEach((b) => {
+          b.className = "nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800";
+        });
+        btn.className = "nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-rose-600 text-white font-medium";
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
+        document.getElementById(`tab-${tab}`).classList.remove("hidden");
+        document.getElementById("pageTitle").textContent = titles[tab];
+      });
+    });
+
+    function renderCharts(summary, units) {
+      const groups = ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"];
+      const counts = groups.map((g) => (summary.available_by_group || {})[g] || 0);
+
+      const barCtx = document.getElementById("barChart").getContext("2d");
+      if (barChart) barChart.destroy();
+      barChart = new Chart(barCtx, {
+        type: "bar",
+        data: { labels: groups, datasets: [{ label: "Available Units", data: counts, backgroundColor: "#e11d48" }] },
+        options: { responsive: true, plugins: { legend: { display: false } } },
+      });
+
+      const statusMap = {};
+      units.forEach((u) => { statusMap[u.status] = (statusMap[u.status] || 0) + 1; });
+      const pieCtx = document.getElementById("pieChart").getContext("2d");
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart(pieCtx, {
+        type: "doughnut",
+        data: {
+          labels: Object.keys(statusMap),
+          datasets: [{ data: Object.values(statusMap), backgroundColor: ["#10b981", "#f59e0b", "#3b82f6", "#ef4444"] }],
+        },
+      });
+    }
+
+    function renderDonors() {
+      const q = document.getElementById("donorSearch").value.toLowerCase();
+      const filtered = allDonors.filter((d) =>
+        `${d.donor_id} ${d.full_name} ${d.blood_group} ${d.contact}`.toLowerCase().includes(q)
+      );
+      document.getElementById("donorsBody").innerHTML = filtered.map((d) => `
+        <tr>
+          <td class="py-2 pr-3 font-mono text-xs">${d.donor_id}</td>
+          <td class="py-2 pr-3">${d.full_name}</td>
+          <td class="py-2 pr-3 font-semibold">${d.blood_group}</td>
+          <td class="py-2 pr-3">${d.contact}</td>
+          <td class="py-2 pr-3">
+            <select onchange="updateScreening('${d.donor_id}', this.value)" class="border rounded px-2 py-1 text-xs">
+              ${["Pending", "Approved", "Deferred"].map((s) => `<option ${d.screening_status === s ? "selected" : ""}>${s}</option>`).join("")}
+            </select>
+          </td>
+          <td class="py-2">
+            <button onclick="viewHistory('${d.donor_id}')" class="text-xs text-rose-600 hover:underline">History</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function refreshAll() {
+      try {
+        const [summary, inv, donors, hospitals, reqs, allocs, logs] = await Promise.all([
+          api("/api/summary"),
+          api("/api/inventory"),
+          api("/api/donors"),
+          api("/api/hospitals"),
+          api("/api/requests"),
+          api("/api/allocations"),
+          api("/api/audit-logs"),
+        ]);
+
+        document.getElementById("kpiDonors").textContent = summary.total_donors ?? 0;
+        document.getElementById("kpiAvailable").textContent = summary.available_units ?? 0;
+        document.getElementById("kpiExpired").textContent = summary.expired_units ?? 0;
+        document.getElementById("kpiEmergency").textContent = summary.emergency_processed ?? 0;
+
+        renderCharts(summary, inv.units || []);
+
+        document.getElementById("expiringList").innerHTML = (inv.expiring_soon || []).length
+          ? inv.expiring_soon.map((x) => `<li class="flex justify-between"><span>${x.unit_id} (${x.blood_group})</span><span class="font-mono text-xs">${x.expiry_date}</span></li>`).join("")
+          : `<li class="text-slate-400">No units expiring soon.</li>`;
+
+        document.getElementById("lowStockList").innerHTML = (inv.low_stock || []).length
+          ? inv.low_stock.map((x) => `<li class="flex justify-between"><span>${x.blood_group}</span><span class="font-semibold">${x.available_count} left</span></li>`).join("")
+          : `<li class="text-slate-400">All groups above threshold.</li>`;
+
+        allDonors = donors;
+        renderDonors();
+
+        document.getElementById("inventoryBody").innerHTML = (inv.units || []).map((u) => `
+          <tr>
+            <td class="py-2 pr-3 font-mono text-xs">${u.unit_id}</td>
+            <td class="py-2 pr-3 font-mono text-xs">${u.donor_id}</td>
+            <td class="py-2 pr-3 font-semibold">${u.blood_group}</td>
+            <td class="py-2 pr-3 text-xs">${u.collection_date}</td>
+            <td class="py-2 pr-3 text-xs">${u.expiry_date}</td>
+            <td class="py-2"><span class="px-2 py-0.5 rounded text-xs font-medium bg-slate-100">${u.status}</span></td>
+          </tr>
+        `).join("");
+
+        document.getElementById("hospitalSelect").innerHTML = hospitals.map((h) =>
+          `<option value="${h.hospital_id}">${h.hospital_id} — ${h.name}</option>`
+        ).join("");
+
+        document.getElementById("requestsBody").innerHTML = reqs.map((r) => `
+          <tr>
+            <td class="py-2 pr-3 font-mono text-xs">${r.request_id}</td>
+            <td class="py-2 pr-3">${r.hospital_name || r.hospital_id}</td>
+            <td class="py-2 pr-3 font-semibold">${r.blood_group}</td>
+            <td class="py-2 pr-3">${r.units_requested}</td>
+            <td class="py-2 pr-3">
+              <span class="px-2 py-0.5 rounded text-xs ${r.priority === "Emergency" ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-700"}">
+                ${r.priority}
+              </span>
+            </td>
+            <td class="py-2 pr-3">
+              <select
+                onchange="updateRequestStatus('${r.request_id}', this.value, '${r.status}')"
+                class="border rounded px-2 py-1 text-xs bg-white"
+              >
+                ${REQUEST_STATUSES.map((s) => `<option value="${s}" ${r.status === s ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+            </td>
+            <td class="py-2">
+              ${r.status === "Pending"
+                ? `<button onclick="allocateSpecific('${r.request_id}')" class="px-2.5 py-1 bg-rose-600 text-white rounded text-xs">Allocate</button>`
+                : "-"}
+            </td>
+          </tr>
+        `).join("");
+
+        document.getElementById("allocationsBody").innerHTML = allocs.map((a) => `
+          <tr>
+            <td class="py-2 pr-3 font-mono text-xs">${a.allocation_id}</td>
+            <td class="py-2 pr-3 font-mono text-xs">${a.request_id}</td>
+            <td class="py-2 pr-3 text-xs">${a.priority}</td>
+            <td class="py-2 pr-3 font-semibold">${a.requested_group}</td>
+            <td class="py-2 pr-3 font-mono text-xs">${a.unit_id}</td>
+            <td class="py-2 font-semibold">${a.issued_group}</td>
+          </tr>
+        `).join("");
+
+        document.getElementById("logsBody").innerHTML = logs.map((l) => `
+          <tr>
+            <td class="py-2 pr-3 text-xs text-slate-500">${l.logged_at}</td>
+            <td class="py-2 pr-3 font-mono text-xs">${l.action_type}</td>
+            <td class="py-2 text-xs">${l.description}</td>
+          </tr>
+        `).join("");
+
+        document.getElementById("statusBanner").textContent = `Synced at ${new Date().toLocaleTimeString()}`;
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    }
+
+    async function updateRequestStatus(requestId, newStatus, currentStatus) {
+      if (newStatus === currentStatus) return;
+
+      if (
+        (currentStatus === "Fulfilled" || currentStatus === "Partially Fulfilled") &&
+        newStatus === "Pending"
+      ) {
+        const ok = confirm(
+          `Reopening ${requestId} to Pending will remove its allocation records and return non-expired units to Available. Continue?`
+        );
+        if (!ok) {
+          await refreshAll();
+          return;
+        }
+      }
+
+      try {
+        const res = await api(`/api/requests/${encodeURIComponent(requestId)}/status`, {
+          method: "POST",
+          body: JSON.stringify({ status: newStatus }),
+        });
+        const extra = res.released_units?.length
+          ? ` (released: ${res.released_units.join(", ")})`
+          : "";
+        showToast(`Updated ${requestId}: ${res.old_status} → ${res.status}${extra}`);
+        await refreshAll();
+      } catch (err) {
+        showToast(err.message, true);
+        await refreshAll();
+      }
+    }
+
+    async function updateScreening(donorId, status) {
+      try {
+        await api(`/api/donors/${donorId}/screening`, { method: "POST", body: JSON.stringify({ status }) });
+        showToast(`Updated ${donorId} to ${status}`);
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function viewHistory(donorId) {
+      try {
+        const rows = await api(`/api/donors/${donorId}/history`);
+        const box = document.getElementById("donorHistoryBox");
+        box.classList.remove("hidden");
+        box.innerHTML = `<strong>History for ${donorId}:</strong><br>` + rows.map((r) =>
+          `${r.donation_date || "No donations"} | ${r.volume_ml || 0} ml | ${r.staff_name || "-"}`
+        ).join("<br>");
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function sweepExpired() {
+      try {
+        const res = await api("/api/inventory/sweep", { method: "POST" });
+        showToast(`Marked ${res.expired_marked} unit(s) as Expired.`);
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function checkCompatibility() {
+      try {
+        const group = document.getElementById("compatRecipient").value;
+        const res = await api(`/api/compatibility/${encodeURIComponent(group)}`);
+        document.getElementById("compatResult").innerHTML =
+          `Recipient <strong>${res.recipient}</strong> can receive RBCs from: <strong>${res.compatible.join(", ")}</strong>`;
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function allocateNext() {
+      try {
+        const res = await api("/api/allocate/next", { method: "POST" });
+        showToast(res.message);
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    async function allocateSpecific(reqId) {
+      try {
+        const res = await api(`/api/allocate/${encodeURIComponent(reqId)}`, { method: "POST" });
+        showToast(res.message);
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    }
+
+    document.getElementById("donorSearch").addEventListener("input", renderDonors);
+
+    document.getElementById("donorForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      body.age = Number(body.age);
+      try {
+        const res = await api("/api/donors", { method: "POST", body: JSON.stringify(body) });
+        showToast(`Registered donor ${res.donor_id}`);
+        e.target.reset();
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    document.getElementById("unitForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      body.shelf_life_days = Number(body.shelf_life_days);
+      try {
+        const res = await api("/api/inventory", { method: "POST", body: JSON.stringify(body) });
+        showToast(`Added blood unit ${res.unit_id}`);
+        e.target.reset();
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    document.getElementById("hospitalForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        const res = await api("/api/hospitals", { method: "POST", body: JSON.stringify(body) });
+        showToast(`Registered hospital ${res.hospital_id}`);
+        e.target.reset();
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    document.getElementById("requestForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(e.target).entries());
+      body.units_requested = Number(body.units_requested);
+      try {
+        const res = await api("/api/requests", { method: "POST", body: JSON.stringify(body) });
+        showToast(`Created request ${res.request_id}`);
+        e.target.reset();
+        refreshAll();
+      } catch (err) { showToast(err.message, true); }
+    });
+
+    lucide.createIcons();
+    checkCompatibility();
+    refreshAll();
+  </script>
+</body>
+</html> 
