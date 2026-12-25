@@ -1,7 +1,7 @@
 DB_CONFIG = {
     "host": "localhost",
     "user": "root",
-    "password": "AIML",  # Replace with your MySQL password
+    "password": "",  # Replace with your MySQL password
     "database": "blood_bank"
 }
 
